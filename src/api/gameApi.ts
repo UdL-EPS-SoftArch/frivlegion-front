@@ -26,8 +26,44 @@ export class GameService {
     }
 
     async getActiveGames(): Promise<Game[]> {
-        const games = await this.getGames();
-        return games.filter((g) => g.isActive !== false);
+        const resource = await getHal(
+            "/games/search/findByIsActiveTrue",
+            this.authProvider
+        );
+        const embedded = resource.embeddedArray("games") || [];
+        return mergeHalArray<Game>(embedded)
+            .map(normalizeGame)
+            .filter((g) => g.isActive !== false);
+    }
+
+    async searchByTitle(title: string): Promise<Game[]> {
+        const trimmed = title.trim();
+        if (!trimmed) {
+            return this.getActiveGames();
+        }
+        const resource = await getHal(
+            `/games/search/findByTitleContainingIgnoreCase?title=${encodeURIComponent(trimmed)}`,
+            this.authProvider
+        );
+        const embedded = resource.embeddedArray("games") || [];
+        return mergeHalArray<Game>(embedded)
+            .map(normalizeGame)
+            .filter((g) => g.isActive !== false);
+    }
+
+    async findByCategory(category: string): Promise<Game[]> {
+        const trimmed = category.trim();
+        if (!trimmed || trimmed.toLowerCase() === "all") {
+            return this.getActiveGames();
+        }
+        const resource = await getHal(
+            `/games/search/findByCategoryIgnoreCase?category=${encodeURIComponent(trimmed)}`,
+            this.authProvider
+        );
+        const embedded = resource.embeddedArray("games") || [];
+        return mergeHalArray<Game>(embedded)
+            .map(normalizeGame)
+            .filter((g) => g.isActive !== false);
     }
 
     async getGameById(id: string): Promise<Game> {
