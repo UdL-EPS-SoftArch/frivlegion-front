@@ -8,6 +8,7 @@ import { ScoreService } from "@/api/scoreApi";
 import { GameStateService } from "@/api/gameStateApi";
 import { clientAuthProvider, getStoredToken } from "@/lib/authProvider";
 import { useAuth } from "@/app/components/authentication";
+import Leaderboard from "@/app/components/Leaderboard";
 import { Game } from "@/types/game";
 
 function resolveGameHalUri(game: Game | null, fallbackId: string): string {
@@ -38,6 +39,8 @@ export default function GamePlayerPage() {
     const [lastSubmittedScore, setLastSubmittedScore] = useState<number | null>(
         null
     );
+    const [leaderboardRefreshKey, setLeaderboardRefreshKey] =
+        useState<number>(0);
 
     const containerRef = useRef<HTMLDivElement | null>(null);
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -229,6 +232,7 @@ export default function GamePlayerPage() {
                     const scoreService = new ScoreService(clientAuthProvider());
                     await scoreService.submitScore(gameHalUri, scoreValue);
                     setLastSubmittedScore(scoreValue);
+                    setLeaderboardRefreshKey((prev) => prev + 1);
                     showToast(`Score saved: ${scoreValue} pts`);
                 } catch {
                     showToast("Unable to submit score");
@@ -412,6 +416,11 @@ export default function GamePlayerPage() {
                     className="w-full h-[640px] flex-1 rounded-xl border-0 bg-slate-950"
                 />
             </div>
+
+            <Leaderboard
+                gameId={game.id || id}
+                refreshKey={leaderboardRefreshKey}
+            />
         </main>
     );
 }
