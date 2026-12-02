@@ -1,6 +1,18 @@
-import { getHal, mergeHal, mergeHalArray, postHal } from "./halClient";
+import {
+    deleteHal,
+    getHal,
+    mergeHal,
+    mergeHalArray,
+    patchHal,
+    postHal,
+} from "./halClient";
 import type { AuthProvider } from "@/lib/authProvider";
 import { User } from "@/types/user";
+
+export interface PlayerUpdate {
+    email?: string;
+    password?: string;
+}
 
 export class UsersService {
     constructor(private authProvider: AuthProvider) {}
@@ -34,5 +46,26 @@ export class UsersService {
     async createUser(user: User): Promise<User> {
         const resource = await postHal("/auth/register", user, this.authProvider);
         return mergeHal<User>(resource);
+    }
+
+    /** Self-service profile update: PATCH /players/{id} (only the player or an admin). */
+    async updatePlayer(id: number | string, changes: PlayerUpdate): Promise<User> {
+        const body: PlayerUpdate = {};
+        if (changes.email?.trim()) body.email = changes.email.trim();
+        if (changes.password) body.password = changes.password;
+        const resource = await patchHal(
+            `/players/${encodeURIComponent(String(id))}`,
+            body,
+            this.authProvider
+        );
+        return mergeHal<User>(resource);
+    }
+
+    /** Account deletion: DELETE /players/{id}; the backend removes the player's scores and states too. */
+    async deletePlayer(id: number | string): Promise<void> {
+        await deleteHal(
+            `/players/${encodeURIComponent(String(id))}`,
+            this.authProvider
+        );
     }
 }

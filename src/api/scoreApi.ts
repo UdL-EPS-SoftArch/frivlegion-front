@@ -49,6 +49,25 @@ export class ScoreService {
         return mergeHalArray<Score>(embedded);
     }
 
+    /** The player's highest score in a game, or null when they have none (404). */
+    async getPersonalBest(
+        playerId: number | string,
+        gameId: string
+    ): Promise<Score | null> {
+        try {
+            const resource = await getHal(
+                `/scores/search/findFirstByPlayerIdAndGameIdOrderByScoreValueDesc?playerId=${encodeURIComponent(String(playerId))}&gameId=${encodeURIComponent(gameId)}`,
+                this.authProvider
+            );
+            return mergeHal<Score>(resource);
+        } catch (err) {
+            if ((err as { status?: number })?.status === 404) {
+                return null;
+            }
+            throw err;
+        }
+    }
+
     async getLeaderboard(
         gameId: string,
         currentUsername?: string | null,

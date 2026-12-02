@@ -132,3 +132,22 @@ export async function postJson<T>(
     }
     return (await res.json()) as T;
 }
+
+export async function deleteHal(
+    path: string,
+    authProvider?: { getAuth: () => Promise<string | null> }
+): Promise<void> {
+    const url = path.startsWith("http") ? path : `${API_BASE_URL}${path}`;
+    const authorization = authProvider ? await authProvider.getAuth() : null;
+    const res = await fetch(url, {
+        method: "DELETE",
+        headers: {
+            Accept: "application/hal+json, application/json",
+            ...(authorization ? { Authorization: authorization } : {}),
+        },
+        cache: "no-store",
+    });
+    if (!res.ok) {
+        await handleErrorResponse(res, path);
+    }
+}
