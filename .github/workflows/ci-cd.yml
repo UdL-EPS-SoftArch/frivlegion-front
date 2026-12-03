@@ -2,9 +2,9 @@ name: CI/CD
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dev ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, dev ]
 
 permissions:
   contents: read
@@ -17,11 +17,19 @@ concurrency:
   group: ci-cd-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # Branch of UdL-EPS-SoftArch/frivlegion-api the E2E suite runs against.
+  # Override with the repository variable API_REF (Settings → Variables) if needed.
+  API_REF: ${{ vars.API_REF || 'dev' }}
+  NEXT_PUBLIC_API_BASE_URL: http://localhost:8080
+  API_BASE_URL: http://localhost:8080
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+
       - name: Set up Node
         uses: actions/setup-node@v5
         with:
@@ -31,20 +39,45 @@ jobs:
         run: npm ci
       - name: Lint
         run: npm run lint
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
-      - name: Start Spring backend (spring-template image)
+      - name: Type check
+        run: npm run typecheck
+
+      # --- FrivLegion API (built from source, dev profile: in-memory H2) ---
+      - name: Check out the FrivLegion API (${{ env.API_REF }})
+        uses: actions/checkout@v5
+        with:
+          repository: UdL-EPS-SoftArch/frivlegion-api
+          ref: ${{ env.API_REF }}
+          path: backend
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Build the API
+        run: mvn -B -q -DskipTests package -f backend/pom.xml
+      - name: Start the API
         run: |
-          docker run -d --name backend -p 8080:8080 udlepssoftarch/spring-template:latest
+          JAR=$(ls backend/target/*.jar | head -1)
+          nohup java -jar "$JAR" --spring.profiles.active=dev > backend.log 2>&1 &
           for i in $(seq 1 60); do
-            if curl -s -o /dev/null http://127.0.0.1:8080; then
-              echo "Backend is up"
+            if curl -sf -o /dev/null http://localhost:8080/games; then
+              echo "API is up"
               exit 0
             fi
             sleep 2
           done
-          docker logs backend
+          echo "API failed to start"
+          cat backend.log
           exit 1
+      - name: Seed the game catalog
+        run: npm run seed:catalog
+
+      # --- Frontend ---
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
       - name: Build Next.js application
         run: npm run build
       - name: Start Next.js server
@@ -61,6 +94,10 @@ jobs:
           exit 1
       - name: Run E2E tests (Cucumber + Playwright)
         run: npm run test:e2e:ci
+
+      - name: Print API log on failure
+        if: failure()
+        run: tail -n 200 backend.log || true
       - name: Upload Playwright Report
         if: always()
         uses: actions/upload-artifact@v7.0.1
@@ -69,28 +106,38 @@ jobs:
           path: playwright-report/
           retention-days: 30
       - name: Stage Playwright Report for Pages
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: mkdir -p pages-site/reports && cp playwright-report/results.html pages-site/reports/
       - name: Upload Pages Artifact
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5.0.0
         with:
           path: ./pages-site
 
   deploy-vercel:
-    if: success() && github.ref == 'refs/heads/main'
+    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - name: Deploy to Vercel (production)
-        run: npx vercel@latest deploy --prod --yes --token=${{ secrets.VERCEL_TOKEN }}
         env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          # Public URL of the deployed API (repository variable), defaulting to Fly.io.
+          PRODUCTION_API_URL: ${{ vars.PRODUCTION_API_URL || 'https://frivlegion.fly.dev' }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::warning::Vercel secrets are not configured (VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID); skipping the deployment."
+            exit 0
+          fi
+          npx vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN" \
+            --build-env NEXT_PUBLIC_API_BASE_URL="$PRODUCTION_API_URL" \
+            --build-env API_BASE_URL="$PRODUCTION_API_URL"
 
   deploy-pages:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment:

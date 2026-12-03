@@ -46,3 +46,6 @@ next-env.d.ts
 
 #vscode
 /.vscode
+# CI: FrivLegion API checked out and run inside the workspace
+/backend/
+backend.log
