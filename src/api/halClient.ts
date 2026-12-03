@@ -1,10 +1,33 @@
 import halfred, { Resource } from "halfred";
 import { clearStoredToken } from "@/lib/authProvider";
 
-export const API_BASE_URL =
-    process.env.NEXT_PUBLIC_API_BASE_URL ||
-    process.env.API_BASE_URL ||
-    "http://localhost:8080";
+const DEV_API_BASE_URL = "http://localhost:8080";
+
+/**
+ * Base URL of the FrivLegion API.
+ * - Browser: NEXT_PUBLIC_API_BASE_URL, inlined by Next.js at build time.
+ * - Server: API_BASE_URL (private, e.g. an internal address), else NEXT_PUBLIC_API_BASE_URL.
+ * Only development falls back to localhost; a production build without the variable fails
+ * loudly instead of shipping a bundle that points at localhost.
+ */
+function resolveApiBaseUrl(): string {
+    const configured =
+        typeof window === "undefined"
+            ? process.env.API_BASE_URL || process.env.NEXT_PUBLIC_API_BASE_URL
+            : process.env.NEXT_PUBLIC_API_BASE_URL;
+    if (configured) {
+        return configured.replace(/\/+$/, "");
+    }
+    if (process.env.NODE_ENV !== "production") {
+        return DEV_API_BASE_URL;
+    }
+    throw new Error(
+        "NEXT_PUBLIC_API_BASE_URL is not set. Define it (and optionally API_BASE_URL) " +
+            "for production builds; see .env.example."
+    );
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export function mergeHal<T>(obj: Resource): T & Resource {
     return Object.assign(obj, halfred.parse(obj)) as T & Resource;
