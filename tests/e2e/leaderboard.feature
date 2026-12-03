@@ -10,6 +10,7 @@ Feature: Game leaderboard (Top 10) with player highlight
   Scenario: Submitting a score refreshes the leaderboard and highlights the logged-in player
     Given I open the login page
     When I enter "player" and "password"
-    And I open the game page for "snake"
+    Then I should be logged in
+    When I open the game page for "snake"
     And the minigame emits a score of 950 for "snake"
     Then I should see a leaderboard entry for "player" with score "950" highlighted
