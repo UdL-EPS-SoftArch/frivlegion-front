@@ -30,13 +30,14 @@ Then('I should be logged in', async function () {
 
 When('I open my user page', async function () {
   // The user page (/users/{id}) is addressed by the numeric player id, which comes from /identity.
-  const playerId = await this.page.evaluate(async () => {
+  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+  const playerId = await this.page.evaluate(async (apiUrl: string) => {
     const token = localStorage.getItem('frivlegion_token');
-    const res = await fetch('http://localhost:8080/identity', {
+    const res = await fetch(`${apiUrl}/identity`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/hal+json' },
     });
     if (!res.ok) throw new Error(`GET /identity answered ${res.status}`);
     return (await res.json()).id;
-  });
+  }, apiBaseUrl);
   await this.page.goto(`http://localhost:3000/users/${playerId}`);
 });
