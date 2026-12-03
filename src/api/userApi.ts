@@ -14,6 +14,25 @@ export interface PlayerUpdate {
     password?: string;
 }
 
+/**
+ * Spring Data REST does not put the numeric id in the JSON body: a player only carries it
+ * inside its self link / uri (`/players/{id}`). Fill `id` from there, like normalizeGame does.
+ */
+function normalizeUser(user: User): User {
+    if (user.id === undefined || user.id === null || user.id === "") {
+        const href =
+            (typeof user.link === "function" && user.link("self")?.href) ||
+            user._links?.self?.href ||
+            user.uri ||
+            "";
+        const id = href.split("/").filter(Boolean).pop();
+        if (id) {
+            user.id = decodeURIComponent(id);
+        }
+    }
+    return user;
+}
+
 export class UsersService {
     constructor(private authProvider: AuthProvider) {}
 
@@ -23,12 +42,15 @@ export class UsersService {
             resource.embeddedArray("players") ||
             resource.embeddedArray("users") ||
             [];
-        return mergeHalArray<User>(embedded);
+        return mergeHalArray<User>(embedded).map(normalizeUser);
     }
 
     async getUserById(id: string): Promise<User> {
-        const resource = await getHal(`/players/${id}`, this.authProvider);
-        return mergeHal<User>(resource);
+        const resource = await getHal(
+            `/players/${encodeURIComponent(id)}`,
+            this.authProvider
+        );
+        return normalizeUser(mergeHal<User>(resource));
     }
 
     async getCurrentUser(): Promise<User | null> {

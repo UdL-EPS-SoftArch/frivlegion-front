@@ -1,4 +1,5 @@
 import { Resource } from "halfred";
+import { HalLinks } from "./api";
 
 export interface AuthorityEntity {
     authority: string;
@@ -13,6 +14,7 @@ export interface UserEntity {
     createdAt?: string;
     roles?: string[];
     authorities?: AuthorityEntity[];
+    _links?: HalLinks;
 }
 
 export type User = UserEntity & Resource;
