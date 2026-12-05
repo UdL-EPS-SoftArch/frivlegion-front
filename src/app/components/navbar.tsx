@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/app/components/authentication";
 import Loginbar from "@/app/components/loginbar";
+import { hasRole, ROLE_ADMIN } from "@/lib/roles";
 
 export default function Navbar() {
     const pathname = usePathname();
@@ -13,7 +14,7 @@ export default function Navbar() {
         { href: "/", label: "Catalog" },
         { href: "/profile", label: "Profile", requiresAuth: true },
         { href: "/records", label: "Records" },
-        { href: "/users", label: "Users", roles: ["ROLE_ADMIN"] },
+        { href: "/users", label: "Users", roles: [ROLE_ADMIN] },
     ];
 
     return (
@@ -35,7 +36,7 @@ export default function Navbar() {
                             if (requiresAuth && !user) return false;
                             if (requiredRoles) {
                                 return requiredRoles.some((r) =>
-                                    roles.includes(r)
+                                    hasRole(roles, r)
                                 );
                             }
                             return true;
