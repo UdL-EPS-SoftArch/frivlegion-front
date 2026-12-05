@@ -54,6 +54,18 @@ Then(/^I should see the record "([^"]*)" with status "([^"]*)" in the list$/,
     await expect(recordCard(this.page, name)).toContainText(`Status: ${status}`);
   });
 
+Then(/^I should not see the record "([^"]*)" in my owned records$/, async function (name: string) {
+  // Reload so page 1 shows fresh data, and wait until the records have really loaded (the page
+  // indicator renders before the data arrives, so it cannot be trusted for an absence check).
+  // Checking page 1 is enough: the list is sorted newest first and the scenario creates the
+  // other player's record right before this player's one, so a search that ignored the owner
+  // would show it on page 1. Paging through the list is avoided because the indicator changes
+  // before each page's data arrives.
+  await this.page.reload();
+  await expect(this.page.locator('a[href^="/records/"]').first()).toBeVisible();
+  await expect(recordCards(this.page, name)).toHaveCount(0);
+});
+
 When(/^I click on the record link "([^"]*)"$/, async function (name: string) {
   const link = this.page.getByRole('link', { name, exact: true }).first();
   await expect(link).toBeVisible();
