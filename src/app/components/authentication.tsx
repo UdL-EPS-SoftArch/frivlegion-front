@@ -17,6 +17,7 @@ import {
     setStoredToken,
 } from "@/lib/authProvider";
 import { User } from "@/types/user";
+import { hasRole, ROLE_ADMIN, rolesFromIdentity } from "@/lib/roles";
 
 export type AuthContextType = {
     user: User | null;
@@ -67,12 +68,8 @@ export function AuthProvider({
             const service = new UsersService(clientAuthProvider());
             const currentUser = await service.getCurrentUser();
             if (currentUser) {
-                const derivedRoles =
-                    currentUser.roles ??
-                    currentUser.authorities?.map((a) => a.authority) ??
-                    [];
                 setUser(currentUser);
-                setRoles(derivedRoles);
+                setRoles(rolesFromIdentity(currentUser));
                 return currentUser;
             }
             logout();
@@ -134,17 +131,15 @@ export function AuthProvider({
     );
 
     const value = useMemo<AuthContextType>(() => {
-        const effectiveRoles =
-            user?.roles ??
-            user?.authorities?.map((a) => a.authority) ??
-            roles;
+        // Same rule as the server (getCurrentRoles): roles come from GET /identity.
+        const effectiveRoles = user ? rolesFromIdentity(user) : roles;
         return {
             user,
             setUser,
             token,
             roles: effectiveRoles,
             isAuthenticated: Boolean(user),
-            isAdmin: effectiveRoles.includes("ROLE_ADMIN"),
+            isAdmin: hasRole(effectiveRoles, ROLE_ADMIN),
             isLoading,
             login,
             register,
