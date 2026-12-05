@@ -55,3 +55,21 @@ Feature: Create records from the user profile
     And I should see at most 5 owned records on the page
     When I click the button "Previous"
     Then I should see the owned records page indicator "Page 1 of"
+
+  Scenario: A player's page lists only the records they own
+    Given I open the main page
+    When I click the button "Login"
+    And I enter "admin" and "password"
+    Then I should be logged in
+    When I open my user page
+    Then I should see the user page for "admin"
+    When I create a new record with name "Admin Public Record" and description "Owned by the admin" and status "PUBLIC"
+    And I logout
+    And I click the button "Login"
+    And I enter "player" and "password"
+    Then I should be logged in
+    When I open my user page
+    Then I should see the user page for "player"
+    When I create a new record with name "Player Own Record" and description "Owned by the player" and status "PRIVATE"
+    Then I should see the record "Player Own Record" with status "PRIVATE" in the list
+    But I should not see the record "Admin Public Record" in my owned records

@@ -1,4 +1,4 @@
-import { getHal, mergeHal, mergeHalArray, postHal } from "./halClient";
+import { API_BASE_URL, getHal, mergeHal, mergeHalArray, postHal } from "./halClient";
 import type { AuthProvider } from "@/lib/authProvider";
 import { Record } from "@/types/record";
 import {User} from "@/types/user";
@@ -9,6 +9,24 @@ export type RecordPage = {
     hasPrevious: boolean;
     hasNext: boolean;
 };
+
+/**
+ * Spring Data REST resolves an association search parameter (`findByOwnedBy?user=`) from the
+ * associated resource's URI. Send the absolute URI, which is the documented form (older versions
+ * rejected the relative `/players/{id}`): the player's HAL self link, or API_BASE_URL + uri.
+ */
+export function getOwnerUri(owner: User): string {
+    const selfHref =
+        (typeof owner.link === "function" && owner.link("self")?.href) ||
+        owner._links?.self?.href;
+    if (selfHref) {
+        return selfHref;
+    }
+    if (owner.uri) {
+        return owner.uri.startsWith("http") ? owner.uri : `${API_BASE_URL}${owner.uri}`;
+    }
+    throw new Error("Cannot search records: the owner has no URI");
+}
 
 export class RecordService {
     constructor(private authProvider: AuthProvider) {
@@ -36,7 +54,7 @@ export class RecordService {
 
     async getRecordsByOwnedBy(owner: User, page: number = 0, size: number = 5): Promise<RecordPage> {
         return this.fetchRecordPage(
-            `/records/search/findByOwnedBy?user=${owner.uri}&page=${page}&size=${size}&sort=id,desc`);
+            `/records/search/findByOwnedBy?user=${encodeURIComponent(getOwnerUri(owner))}&page=${page}&size=${size}&sort=id,desc`);
     }
 
     async createRecord(record: Record): Promise<Record> {
