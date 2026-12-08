@@ -41,6 +41,8 @@ jobs:
         run: npm run lint
       - name: Type check
         run: npm run typecheck
+      - name: Unit tests
+        run: npm run test:unit
 
       # --- FrivLegion API (built from source, dev profile: in-memory H2) ---
       - name: Check out the FrivLegion API (${{ env.API_REF }})

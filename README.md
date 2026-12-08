@@ -65,6 +65,7 @@ In development (`npm run dev`) both fall back to `http://localhost:8080`. A prod
 |---|---|
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript (`tsc --noEmit`) |
+| `npm run test:unit` | Unit tests with Node's built-in runner (`tests/unit/*.test.mjs`); no API or browser needed |
 | `npm run build` | Production build |
 | `npm run test:e2e` | Cucumber + Playwright E2E suite (`tests/e2e/*.feature`); needs the API (with the catalog loaded) on `:8080` and the front on `:3000` |
 | `npm run test:e2e:ci` | Same suite with compact output |
@@ -75,7 +76,7 @@ First time only: `npx playwright install chromium`. Reports go to `playwright-re
 
 [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs on every push and pull request to `dev` and `main`:
 
-1. Lint and type check.
+1. Lint, type check and unit tests.
 2. Check out and build the FrivLegion API (branch `dev`, or the repository variable `API_REF`), start it with the `dev` profile and load the catalog.
 3. Build and start the front, then run the whole E2E suite. The report is uploaded as an artifact.
 

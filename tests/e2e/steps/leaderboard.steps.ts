@@ -14,21 +14,16 @@ Then('I should see the game leaderboard section', async function () {
 When(/^the minigame emits a score of (\d+) for "([^"]*)"$/, async function (scoreStr: string, gameId: string) {
   const score = Number(scoreStr);
   await expect(this.page.getByTestId('game-leaderboard')).toBeVisible();
-  await this.page.evaluate(
-    ({
-      targetGameId,
-      targetScore,
-    }: {
-      targetGameId: string;
-      targetScore: number;
-    }) => {
-      window.postMessage(
-        {
-          type: 'FRIVLEGION_SCORE',
-          data: { gameId: targetGameId, score: targetScore },
-        },
-        window.location.origin
-      );
+  // Emit the score from inside the game's iframe through the real SDK, exactly like a minigame:
+  // the page only accepts bridge messages that come from its game iframe.
+  const frameElement = this.page.locator(`iframe[src*="/minigames/${gameId}/"]`);
+  await expect(frameElement).toBeVisible();
+  const frame = await (await frameElement.elementHandle())!.contentFrame();
+  await frame!.waitForFunction(() => Boolean((window as unknown as { FrivLegionSDK?: unknown }).FrivLegionSDK));
+  await frame!.evaluate(
+    ({ targetGameId, targetScore }: { targetGameId: string; targetScore: number }) => {
+      (window as unknown as { FrivLegionSDK: { submitScore: (id: string, s: number) => void } })
+        .FrivLegionSDK.submitScore(targetGameId, targetScore);
     },
     { targetGameId: gameId, targetScore: score }
   );

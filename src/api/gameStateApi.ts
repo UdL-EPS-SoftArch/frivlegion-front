@@ -1,6 +1,7 @@
 import { getHal, mergeHal, patchHal, postHal } from "./halClient";
 import type { AuthProvider } from "@/lib/authProvider";
 import { GameState } from "@/types/gameState";
+import { serializeState } from "@/lib/gameBridge";
 
 export function getGameStateSelfUri(state: GameState): string {
     return (
@@ -60,8 +61,7 @@ export class GameStateService {
         gameUri: string,
         state: unknown
     ): Promise<GameState> {
-        const serializedPayload =
-            typeof state === "string" ? state : JSON.stringify(state);
+        const serializedPayload = serializeState(state);
         const existing = await this.findMine(gameId);
         if (!existing) {
             return this.createGameState(gameUri, serializedPayload);

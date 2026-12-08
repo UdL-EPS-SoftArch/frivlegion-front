@@ -4,37 +4,20 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { GameService } from "@/api/gameApi";
-import { ScoreService } from "@/api/scoreApi";
-import { GameStateService } from "@/api/gameStateApi";
-import { clientAuthProvider, getStoredToken } from "@/lib/authProvider";
-import { useAuth } from "@/app/components/authentication";
+import { clientAuthProvider } from "@/lib/authProvider";
+import GameContainer from "@/app/components/GameContainer";
 import Leaderboard from "@/app/components/Leaderboard";
 import { Game } from "@/types/game";
-
-function resolveGameHalUri(game: Game | null, fallbackId: string): string {
-    if (game) {
-        const selfHref =
-            (typeof game.link === "function" && game.link("self")?.href) ||
-            game._links?.self?.href ||
-            game.uri;
-        if (selfHref) {
-            return selfHref;
-        }
-    }
-    return `/games/${encodeURIComponent(fallbackId)}`;
-}
 
 export default function GamePlayerPage() {
     const params = useParams();
     const id = (params?.id as string) || "";
-    const { isAuthenticated } = useAuth();
 
     const [game, setGame] = useState<Game | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
     const [notFound, setNotFound] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
     const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-    const [isIframeLoaded, setIsIframeLoaded] = useState<boolean>(false);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
     const [lastSubmittedScore, setLastSubmittedScore] = useState<number | null>(
         null
@@ -43,8 +26,6 @@ export default function GamePlayerPage() {
         useState<number>(0);
 
     const containerRef = useRef<HTMLDivElement | null>(null);
-    const iframeRef = useRef<HTMLIFrameElement | null>(null);
-    const hasLoadedStateRef = useRef<boolean>(false);
     const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const showToast = useCallback((message: string) => {
@@ -68,19 +49,16 @@ export default function GamePlayerPage() {
     // Fetch game details by [id] from GET /games/{id}
     useEffect(() => {
         let mounted = true;
-        hasLoadedStateRef.current = false;
 
         (async () => {
             if (!id) {
                 if (mounted) {
-                    setIsIframeLoaded(false);
                     setNotFound(true);
                     setLoading(false);
                 }
                 return;
             }
 
-            setIsIframeLoaded(false);
             setLoading(true);
             setNotFound(false);
             setError(null);
@@ -142,132 +120,14 @@ export default function GamePlayerPage() {
         }
     };
 
-    const loadSavedStateIntoIframe = useCallback(async () => {
-        const targetWindow = iframeRef.current?.contentWindow;
-        if (!targetWindow || !id) return;
-        const hasAuth = isAuthenticated || Boolean(getStoredToken());
-        if (!hasAuth) return;
-
-        try {
-            const gameStateService = new GameStateService(clientAuthProvider());
-            const savedState = await gameStateService.findMine(game?.id || id);
-            if (savedState && savedState.payload) {
-                const parsedState =
-                    typeof savedState.payload === "string"
-                        ? JSON.parse(savedState.payload)
-                        : savedState.payload;
-                targetWindow.postMessage(
-                    {
-                        type: "FRIVLEGION_LOAD_STATE",
-                        data: { state: parsedState },
-                    },
-                    window.location.origin
-                );
-            }
-        } catch {
-            // Ignore missing or unparsable saved state on initial load
-        }
-    }, [game, id, isAuthenticated]);
-
-    const handleIframeLoad = useCallback(() => {
-        setIsIframeLoaded(true);
-        const hasAuth = isAuthenticated || Boolean(getStoredToken());
-        if (hasAuth) {
-            hasLoadedStateRef.current = true;
-            void loadSavedStateIntoIframe();
-        }
-    }, [isAuthenticated, loadSavedStateIntoIframe]);
-
-    useEffect(() => {
-        const hasAuth = isAuthenticated || Boolean(getStoredToken());
-        if (isIframeLoaded && hasAuth && !hasLoadedStateRef.current) {
-            hasLoadedStateRef.current = true;
-            void loadSavedStateIntoIframe();
-        }
-    }, [isIframeLoaded, isAuthenticated, loadSavedStateIntoIframe]);
-
-    // Listen to postMessage events from the minigame iframe
-    useEffect(() => {
-        const handleMessage = async (event: MessageEvent) => {
-            if (event.origin !== window.location.origin) {
-                return;
-            }
-
-            const message = event.data;
-            if (!message || typeof message !== "object") {
-                return;
-            }
-
-            const messageType = (message as { type?: unknown }).type;
-            if (typeof messageType !== "string") {
-                return;
-            }
-
-            const hasAuth = isAuthenticated || Boolean(getStoredToken());
-            if (!hasAuth) {
-                return;
-            }
-
-            const payloadData =
-                (message as { data?: unknown }).data &&
-                typeof (message as { data?: unknown }).data === "object"
-                    ? ((message as { data: Record<string, unknown> }).data ?? {})
-                    : (message as Record<string, unknown>);
-
-            const effectiveGameId =
-                (typeof payloadData.gameId === "string" && payloadData.gameId) ||
-                game?.id ||
-                id;
-            const gameHalUri = resolveGameHalUri(game, effectiveGameId);
-
-            if (messageType === "FRIVLEGION_SCORE") {
-                const rawScore = payloadData.score ?? payloadData.scoreValue;
-                const scoreValue =
-                    typeof rawScore === "number" ? rawScore : Number(rawScore);
-                if (Number.isNaN(scoreValue)) {
-                    return;
-                }
-
-                try {
-                    const scoreService = new ScoreService(clientAuthProvider());
-                    await scoreService.submitScore(gameHalUri, scoreValue);
-                    setLastSubmittedScore(scoreValue);
-                    setLeaderboardRefreshKey((prev) => prev + 1);
-                    showToast(`Score saved: ${scoreValue} pts`);
-                } catch {
-                    showToast("Unable to submit score");
-                }
-            } else if (messageType === "FRIVLEGION_SAVE_STATE") {
-                const stateToSave =
-                    "state" in payloadData
-                        ? payloadData.state
-                        : "payload" in payloadData
-                          ? payloadData.payload
-                          : undefined;
-                if (stateToSave === undefined) {
-                    return;
-                }
-
-                try {
-                    const gameStateService = new GameStateService(
-                        clientAuthProvider()
-                    );
-                    await gameStateService.saveMine(
-                        effectiveGameId,
-                        gameHalUri,
-                        stateToSave
-                    );
-                } catch {
-                    // Silent background save error handling
-                }
-            }
-        };
-
-        window.addEventListener("message", handleMessage);
-        return () => {
-            window.removeEventListener("message", handleMessage);
-        };
-    }, [game, id, isAuthenticated, showToast]);
+    const handleScoreSaved = useCallback(
+        (score: number) => {
+            setLastSubmittedScore(score);
+            setLeaderboardRefreshKey((prev) => prev + 1);
+            showToast(`Score saved: ${score} pts`);
+        },
+        [showToast]
+    );
 
     if (loading) {
         return (
@@ -399,23 +259,11 @@ export default function GamePlayerPage() {
                 </div>
             )}
 
-            <div
-                ref={containerRef}
-                className="relative w-full rounded-2xl border border-cyan-500/30 bg-slate-950 p-3 shadow-xl flex flex-col"
-            >
-                <iframe
-                    ref={iframeRef}
-                    title={game.title || `Minigame ${game.id}`}
-                    src={
-                        game.gameUrl ||
-                        `/minigames/${encodeURIComponent(game.id || id)}/index.html`
-                    }
-                    onLoad={handleIframeLoad}
-                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-                    allowFullScreen
-                    className="w-full h-[640px] flex-1 rounded-xl border-0 bg-slate-950"
-                />
-            </div>
+            <GameContainer
+                game={game}
+                containerRef={containerRef}
+                onScoreSaved={handleScoreSaved}
+            />
 
             <Leaderboard
                 gameId={game.id || id}
