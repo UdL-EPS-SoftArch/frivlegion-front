@@ -199,7 +199,10 @@ export default function GameContainer({ game, containerRef, onScoreSaved }: Game
                     onLoad={handleIframeLoad}
                     sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
                     allowFullScreen
-                    className="w-full h-[640px] flex-1 rounded-xl border-0 bg-slate-950"
+                    // Fixed 640 px on the page. flex-1 only in fullscreen (where the container
+                    // takes the whole screen): on the page it would override the height and
+                    // collapse the iframe to the browser default of 150 px (issue #30).
+                    className="w-full h-[640px] rounded-xl border-0 bg-slate-950 [:fullscreen>&]:h-auto [:fullscreen>&]:flex-1"
                 />
             </div>
         </div>
