@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/unit/**/*.test.mjs\"",
     "test:e2e": "cucumber-js",
     "test:e2e:ci": "cucumber-js --format progress",
     "seed:catalog": "node scripts/seed-catalog.mjs"
