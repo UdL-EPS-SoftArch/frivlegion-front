@@ -12,6 +12,7 @@ import {
     parseBridgeMessage,
     parseSavedPayload,
 } from "@/lib/gameBridge";
+import { GameStateConflictError, KnownVersion } from "@/lib/gameStateVersion";
 import { Game } from "@/types/game";
 
 type Notice = { tone: "error" | "info"; text: string };
@@ -48,6 +49,12 @@ export default function GameContainer({ game, containerRef, onScoreSaved }: Game
     const gameUri = gameApiUri(selfHref, gameId, API_BASE_URL);
     const isLoggedIn = () => isAuthenticated || Boolean(getStoredToken());
 
+    // Version (ETag) of the saved state this tab last loaded or saved. Saves send it back in
+    // If-Match, so progress saved meanwhile from another tab or device is not overwritten.
+    const versionRef = useRef<KnownVersion>(undefined);
+    // Set after a conflicting save: stop saving until the game loads the latest state again.
+    const conflictRef = useRef(false);
+
     // --- FRIVLEGION_LOAD_STATE: send the saved progress to the game -------------------------
     const stateSentRef = useRef(false);
 
@@ -55,7 +62,11 @@ export default function GameContainer({ game, containerRef, onScoreSaved }: Game
         const target = iframeRef.current?.contentWindow;
         if (!target) return;
         try {
-            const saved = await new GameStateService(clientAuthProvider()).findMine(gameId);
+            const found = await new GameStateService(clientAuthProvider()).findMineVersioned(gameId);
+            // From here on, this tab's saves are based on what the game is about to receive.
+            versionRef.current = found ? found.version : null;
+            conflictRef.current = false;
+            const saved = found?.state;
             if (!saved?.payload) return; // nothing saved yet
             let state: unknown;
             try {
@@ -87,8 +98,9 @@ export default function GameContainer({ game, containerRef, onScoreSaved }: Game
     };
 
     // --- FRIVLEGION_SAVE_STATE: one save at a time, keeping only the latest state ------------
-    // saveMine looks the state up and then creates or updates it. Two overlapping saves of a
-    // new game would both create one, and the second would hit the one-state-per-game rule.
+    // saveMine creates or updates the state (looking it up first if this tab has no version
+    // yet). Two overlapping saves of a new game would both create one, and the second would
+    // hit the one-state-per-game rule; overlapping updates would conflict on the version.
     const savingRef = useRef(false);
     const pendingStateRef = useRef<{ state: unknown } | null>(null);
 
@@ -99,9 +111,21 @@ export default function GameContainer({ game, containerRef, onScoreSaved }: Game
             while (pendingStateRef.current) {
                 const { state } = pendingStateRef.current;
                 pendingStateRef.current = null;
+                if (conflictRef.current) continue;
                 try {
-                    await new GameStateService(clientAuthProvider()).saveMine(gameId, gameUri, state);
+                    const saved = await new GameStateService(clientAuthProvider()).saveMine(
+                        gameId,
+                        gameUri,
+                        state,
+                        versionRef.current
+                    );
+                    versionRef.current = saved.version;
                 } catch (err) {
+                    if (err instanceof GameStateConflictError) {
+                        conflictRef.current = true;
+                        setNotice({ tone: "error", text: err.message });
+                        continue;
+                    }
                     setNotice({
                         tone: "error",
                         text: `Could not save your progress: ${errorText(err)}`,
