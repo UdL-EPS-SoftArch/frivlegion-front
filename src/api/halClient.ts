@@ -114,23 +114,61 @@ export async function patchHal(
     body: unknown,
     authProvider?: { getAuth: () => Promise<string | null> }
 ) {
+    return (await patchHalWithETag(path, body, authProvider)).resource;
+}
+
+/** A HAL resource together with its ETag response header (the entity version), if any. */
+export type HalWithETag = { resource: Resource; eTag: string | null };
+
+type AuthSource = { getAuth: () => Promise<string | null> };
+
+async function requestHalWithETag(
+    method: "GET" | "POST" | "PATCH",
+    path: string,
+    body: unknown,
+    authProvider?: AuthSource,
+    ifMatch?: string | null
+): Promise<HalWithETag> {
     const url = path.startsWith("http") ? path : `${API_BASE_URL}${path}`;
     const authorization = authProvider ? await authProvider.getAuth() : null;
     const res = await fetch(url, {
-        method: "PATCH",
+        method,
         headers: {
-            "Content-Type": "application/json",
+            ...(method === "GET" ? {} : { "Content-Type": "application/json" }),
             Accept: "application/hal+json, application/json",
             ...(authorization ? { Authorization: authorization } : {}),
+            ...(ifMatch ? { "If-Match": ifMatch } : {}),
         },
-        body: JSON.stringify(body),
+        ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
         cache: "no-store",
     });
     if (!res.ok) {
         await handleErrorResponse(res, path);
     }
     const text = await res.text();
-    return halfred.parse(text ? JSON.parse(text) : {});
+    return {
+        resource: halfred.parse(text ? JSON.parse(text) : {}),
+        // Readable cross-origin only if the API exposes it (Access-Control-Expose-Headers).
+        eTag: res.headers.get("ETag"),
+    };
+}
+
+export function getHalWithETag(path: string, authProvider?: AuthSource) {
+    return requestHalWithETag("GET", path, undefined, authProvider);
+}
+
+export function postHalWithETag(path: string, body: unknown, authProvider?: AuthSource) {
+    return requestHalWithETag("POST", path, body, authProvider);
+}
+
+/** PATCH; with ifMatch the API answers 409 instead of overwriting a newer version. */
+export function patchHalWithETag(
+    path: string,
+    body: unknown,
+    authProvider?: AuthSource,
+    ifMatch?: string | null
+) {
+    return requestHalWithETag("PATCH", path, body, authProvider, ifMatch);
 }
 
 export async function postJson<T>(
