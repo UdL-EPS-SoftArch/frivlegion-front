@@ -146,6 +146,20 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Publishing needs GitHub Pages enabled (Settings > Pages > Source: GitHub Actions); without
+      # it, skip with a warning instead of failing the run (#36), like the Vercel step does.
+      - name: Check GitHub Pages
+        id: pages_config
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" > /dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::GitHub Pages is not enabled for this repository; skipping the report publication."
+          fi
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.pages_config.outputs.enabled == 'true'
         uses: actions/deploy-pages@v5.0.0
