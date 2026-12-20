@@ -13,7 +13,6 @@ export default function Navbar() {
     const navLinks = [
         { href: "/", label: "Catalog" },
         { href: "/profile", label: "Profile", requiresAuth: true },
-        { href: "/records", label: "Records" },
         { href: "/users", label: "Users", roles: [ROLE_ADMIN] },
     ];
 
