@@ -8,8 +8,7 @@ import {
   messagesReceivedByGame,
   recordBridgeMessages,
 } from '../support/game_frame.ts';
-
-const API = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+import { apiToken, bestScore, myPlayerId, savedPayload } from '../support/player_api.ts';
 const UNTRUSTED_ORIGIN = 'http://untrusted.example';
 
 /**
@@ -26,22 +25,6 @@ function unique(): number {
   return 100000 + Math.floor(Math.random() * 800000);
 }
 
-async function apiToken(page: { evaluate: <T>(fn: () => T) => Promise<T> }): Promise<string> {
-  const token = await page.evaluate(() => localStorage.getItem('frivlegion_token'));
-  if (!token) throw new Error('No session token in the browser');
-  return token;
-}
-
-/** The logged-in player's saved state for a game, straight from the API (null when none). */
-async function savedPayload(token: string, gameId: string): Promise<string | null> {
-  const res = await fetch(`${API}/gameStates/search/findMine?gameId=${encodeURIComponent(gameId)}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/hal+json' },
-  });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`findMine answered ${res.status}`);
-  return (await res.json()).payload ?? null;
-}
-
 // --- Scores -------------------------------------------------------------------------------------
 
 When(/^the minigame "([^"]*)" emits a unique score$/, async function (gameId: string) {
@@ -53,20 +36,8 @@ Then(/^the API should store that score as my best on "([^"]*)"$/, { timeout: 300
   // The front never sends the player: the API takes it from the JWT. Asking for this player's best
   // score proves both that the score arrived and that it was stored under the right player. The
   // player is new, so its best is this score (snake may also post a 0 at its own game over).
-  const token = await apiToken(this.page);
-  const identity = await fetch(`${API}/identity`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/hal+json' },
-  });
-  if (!identity.ok) throw new Error(`GET /identity answered ${identity.status}`);
-  const playerId = (await identity.json()).id;
-  await expect.poll(async () => {
-    const res = await fetch(
-      `${API}/scores/search/findFirstByPlayerIdAndGameIdOrderByScoreValueDesc?playerId=${playerId}&gameId=${encodeURIComponent(gameId)}`,
-      { headers: { Accept: 'application/hal+json' } }
-    );
-    if (!res.ok) return `no score yet (${res.status})`;
-    return (await res.json()).scoreValue;
-  }, { timeout: 8000 }).toBe(this.uniqueScore);
+  const playerId = await myPlayerId(await apiToken(this.page));
+  await expect.poll(() => bestScore(playerId, gameId), { timeout: 8000 }).toBe(this.uniqueScore);
 });
 
 // --- Saved state ----------------------------------------------------------------------------------
@@ -78,8 +49,8 @@ When('I record the messages the games receive', async function () {
 When(/^the minigame "([^"]*)" has stopped saving on its own$/, { timeout: 30000 }, async function (gameId: string) {
   // Snake starts by itself and, at its first game over (about 2 s later), saves its own state.
   // Wait for that save so it cannot overwrite the state the scenario saves next.
-  // Memory Match only saves after the player's moves, so there is nothing to wait for.
-  // (Both games have an #overlay element, so decide by game, not by the page's markup.)
+  // Memory Match and Tic-Tac-Toe only save after the player's moves, so there is nothing to wait for.
+  // (Every game has an #overlay element, so decide by game, not by the page's markup.)
   if (gameId !== 'snake') return;
   const frame = await getGameFrame(this.page, gameId);
   await expect(frame.locator('#overlay')).not.toHaveClass(/hidden/, { timeout: 15000 });

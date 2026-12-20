@@ -11,6 +11,7 @@ Feature: Minigame layout
       | game         |
       | snake        |
       | memory-match |
+      | tic-tac-toe  |
 
   Scenario: In fullscreen the game fills the screen
     When I open the game page for "snake"
