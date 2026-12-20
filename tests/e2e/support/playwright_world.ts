@@ -14,7 +14,8 @@ declare global {
   }
 }
 
-Before(async function () {
+// Launching Chromium can take longer than a step on a busy machine: give it its own margin.
+Before({ timeout: 30 * 1000 }, async function () {
   this.browser = await chromium.launch({ headless: true });
   this.page = await this.browser.newPage();
 });
@@ -26,7 +27,9 @@ AfterStep(async function (result: ITestStepHookParameter) {
   }
 });
 
+// If Before failed, there may be no page or browser: closing must not throw, or the browser that
+// did start stays alive and cucumber never exits.
 After(async function () {
-  await this.page.close();
-  await this.browser.close();
+  await this.page?.close();
+  await this.browser?.close();
 });

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { useAuth } from "@/app/components/authentication";
 import Link from "next/link";
 import { useForm, SubmitHandler } from "react-hook-form";
 import { UsersService } from "@/api/userApi";
@@ -32,6 +33,8 @@ export default function UserDetailPage() {
     const [pagination, setPagination] = useState({totalPages: 1, hasPrevious: false, hasNext: false});
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [notFound, setNotFound] = useState(false);
+    const { isAdmin } = useAuth();
 
     const {
         register,
@@ -40,22 +43,32 @@ export default function UserDetailPage() {
         reset,
     } = useForm<FormValues>({ defaultValues: { status: "PRIVATE" } });
 
+    // Players are addressed by their numeric id (/players/{id}); anything else cannot exist,
+    // so it is shown as not found without asking the API.
+    const isValidId = /^\d+$/.test(userId ?? "");
+
     useEffect(() => {
+        if (!isValidId) return;
         async function fetchUser() {
             setLoading(true);
             setError(null);
+            setNotFound(false);
             try {
                 const userService = new UsersService(clientAuthProvider());
                 setUser(await userService.getUserById(userId));
             } catch (err) {
-                console.error(err);
-                setError("Failed to load user data.");
+                if ((err as { status?: number })?.status === 404) {
+                    setNotFound(true);
+                } else {
+                    console.error(err);
+                    setError("Failed to load user data.");
+                }
             } finally {
                 setLoading(false);
             }
         }
         fetchUser();
-    }, [userId]);
+    }, [userId, isValidId]);
 
     useEffect(() => {
         if (!user) return;
@@ -96,6 +109,26 @@ export default function UserDetailPage() {
         }
     };
 
+    if (!isValidId || notFound) {
+        return (
+            <div
+                data-testid="user-not-found"
+                className="flex min-h-screen flex-col items-center justify-center gap-3 bg-zinc-50 font-sans dark:bg-black"
+            >
+                <h1 className="text-2xl font-semibold">User not found</h1>
+                <p className="text-sm text-muted-foreground">
+                    There is no player with id &quot;{userId}&quot;.
+                </p>
+                <Link
+                    href={isAdmin ? "/users" : "/"}
+                    className="text-sm font-semibold text-cyan-500 hover:underline"
+                >
+                    {isAdmin ? "Back to users" : "Back to the catalog"}
+                </Link>
+            </div>
+        );
+    }
+
     if (loading) {
         return (
             <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
@@ -107,7 +140,9 @@ export default function UserDetailPage() {
     if (!user) {
         return (
             <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-                <p>User not found.</p>
+                <p role="alert" className="text-red-600">
+                    {error ?? "Failed to load user data."}
+                </p>
             </div>
         );
     }
