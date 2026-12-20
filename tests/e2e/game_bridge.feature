@@ -14,6 +14,7 @@ Feature: Minigame bridge through the real iframe
       | game         |
       | snake        |
       | memory-match |
+      | tic-tac-toe  |
 
   Scenario Outline: Saved progress comes back to the game after a reload
     Given I register a new throwaway player
@@ -29,6 +30,7 @@ Feature: Minigame bridge through the real iframe
       | game         |
       | snake        |
       | memory-match |
+      | tic-tac-toe  |
 
   Scenario Outline: Bridge messages that do not come from the game iframe are ignored
     Given I open the login page

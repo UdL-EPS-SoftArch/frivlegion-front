@@ -13,3 +13,4 @@ Feature: Launch a minigame from the catalog
       | game         | id           | heading      |
       | Snake        | snake        | Neon Snake   |
       | Memory Match | memory-match | Memory Match |
+      | Tic Tac Toe  | tic-tac-toe  | Tic-Tac-Toe  |
