@@ -93,7 +93,7 @@ export default function ProfilePage() {
                     {user.username}
                 </h1>
                 <p className="text-sm text-slate-400 mt-1">
-                    Your account, progress and personal records.
+                    Your account, progress and personal bests.
                 </p>
             </div>
 
